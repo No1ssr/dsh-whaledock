@@ -56,12 +56,16 @@
 
 `tray.ps1` **不由 Host 作为子进程启动**，而是由计划任务 `WhaleDock Tray` 承载：凡是 Harness 拉起的进程都会随 Harness 一起结束，那样「停止 DSH」会顺手杀掉负责再次启动 DSH 的图标。计划任务由 Task Scheduler 服务（`svchost.exe`）持有，DSH 重启与插件重载都不影响它。托盘自己持有 `Global\dsh-whaledock-tray` 互斥量，重复拉起会静默退出。
 
+计划任务的动作不是直接 `powershell.exe`，而是 `wscript.exe //B //NoLogo bin\tray-launch.vbs <tray.config.json>`。原因：计划任务只要直接执行 `powershell.exe`，Windows 就会为它分配一个控制台；`-WindowStyle Hidden` 只是把已经存在的控制台窗口藏起来，在某些默认终端宿主下会先闪一下、或留下一个跟随托盘的 cmd 窗口。`tray-launch.vbs` 是 GUI 子系统的 `wscript.exe` 跑的，本身不出窗口；它用 `WScript.Shell.Run(cmd, 0, True)` 以 SW_HIDE 启动 `powershell.exe`，控制台从一开始就是隐藏创建，不存在「先弹出再隐藏」。`True` 表示等待托盘退出，所以计划任务在托盘存活期间始终显示 `Running`。
+
 托盘只从 `%DSH_HOME%\dsh-whaledock\tray.config.json` 读参数（Host 写入），所以任何启动方式都不需要拼带空格的路径。
 
 托盘的所有动作都是 `node bin/pm2ctl.mjs <cmd> --json`：
 `status`（每 `pollIntervalMs` 轮询）、`stop`、`restart`、`adopt`、`update`。
 
 菜单里没有「启动」：托盘存在的意义是够得着服务，而启动由 pm2 在登录时负责；一个菜单项既拉不起已被停掉的服务，还会和端口上的野进程抢。恢复只有「接管」一条路，它把端口交还 pm2，而不是再造一个 DSH。
+
+`task.ps1` 的 `start` 每次都会重新注册任务（而不是仅在任务缺失时注册），这样从旧版本升级上来的机器只要托盘被启动一次，动作就会从旧的 `powershell.exe` 换成隐藏的 `wscript.exe` 启动器；`stop` 则在结束计划任务后，再按命令行 `tray\.ps1` 结束残留的托盘进程——既覆盖旧启动器起的那个独立 `powershell.exe`，也清掉它遗留的控制台宿主，避免升级后同时存在两个托盘。
 
 ### 5. 通知图标
 

@@ -110,6 +110,11 @@ the icon to start it again. Task Scheduler (a service, `svchost.exe`) owns the
 process instead, so DSH restarts and plugin reloads leave it alone — and the
 same task carries the logon trigger.
 
+The tray no longer drags a console window around: the task starts
+`tray.ps1` through `bin\tray-launch.vbs` (a windowless `wscript.exe` host) with
+SW_HIDE, so the console is created hidden instead of popping up and then being
+hidden by `-WindowStyle Hidden`. The tray is just the notification-area icon.
+
 For the same reason a `stopped` pm2 record with pid 0 plus a live listener on
 the port means the port is held by a process pm2 does not own — typically a
 leftover `cmd /c node bin.js web` from an older launcher. **Adopt** exists for
@@ -164,6 +169,7 @@ client.js          settings page (React.createElement, no host UI package needed
 index.js           Host half: routes, config, tray/update lifecycle
 bin/pm2ctl.mjs     the only pm2 gateway (status/actions/adopt/logs/update/logon)
 bin/task.ps1       scheduled task + logon entry management
+bin/tray-launch.vbs  windowless tray launcher (wscript host, no console window)
 tray.ps1           WinForms notification icon
 icons/             tray icons (from dsh-tray-launcher, MIT)
 locale/            zh/en strings

@@ -4,6 +4,24 @@ All notable changes to WhaleDock are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-16
+
+### Fixed
+
+- The tray no longer comes with a console (cmd) window. The scheduled task
+  used to run `powershell.exe` directly; Windows always allocates a console for
+  a console executable, and `-WindowStyle Hidden` only hides it after it exists,
+  so on some hosts a window appeared and followed the tray. The task now starts
+  `tray.ps1` through `bin/tray-launch.vbs` on `wscript.exe` (a windowless GUI
+  host) with `WScript.Shell.Run(cmd, 0, True)`, creating the console hidden from
+  the start. The VBS waits for the tray to exit, so the task still reads
+  `Running` while the tray lives.
+- `task.ps1 start` re-registers the task every time (not only when it is
+  missing), so an install upgraded from an older version moves to the hidden
+  launcher the first time the tray is started. `task.ps1 stop` also ends any
+  leftover tray host by its `tray\.ps1` command line, so an upgrade cannot leave
+  a second (old-launcher) tray or its console host behind.
+
 ## [0.2.0] - 2026-12-16
 
 ### Changed

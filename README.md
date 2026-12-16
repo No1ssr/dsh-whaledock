@@ -86,6 +86,8 @@ pm2 save
 
 凡是 Harness 拉起的进程都会随 Harness 一起结束。托盘要是它的子进程，「停止 DSH」就会顺手把那个负责重新启动 DSH 的图标也带走。计划任务由 Task Scheduler 服务持有，DSH 重启、插件重载都不影响它；同一套机制也正好承载开机自启。
 
+托盘不会再跟着一个 cmd 窗口：计划任务经 `bin\tray-launch.vbs`（`wscript.exe` 无窗口宿主）以 SW_HIDE 方式启动 `tray.ps1`，控制台从一开始就隐藏创建，而不是先弹出再被 `-WindowStyle Hidden` 藏掉。所以托盘只有通知区图标，没有额外的黑框。
+
 同理，pid 为 0 的 `stopped` 记录配上仍然占用端口的进程，说明端口被不受 pm2 管辖的进程占着（常见来源是旧托盘插件的 `cmd /c node bin.js web`）。「接管」就是为这个场景准备的。
 
 ## 与 dsh-tray-launcher 共存
@@ -130,6 +132,7 @@ client.js          设置页（React.createElement，无外部 UI 依赖）
 index.js           Host 半区：路由 + 配置 + 托盘与更新检查生命周期
 bin/pm2ctl.mjs     pm2 唯一入口（状态/启停/接管/日志/更新/自启）
 bin/task.ps1       计划任务与登录项管理
+bin/tray-launch.vbs 无窗口启动托盘（wscript 宿主，避免跟随的 cmd 窗口）
 tray.ps1           WinForms 通知区图标
 icons/             托盘图标（沿用 dsh-tray-launcher，MIT）
 locale/            中英文文案
