@@ -1,6 +1,6 @@
 {
   "name": "@no1ssr/dsh-whaledock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "WhaleDock: system tray launcher and pm2 console for DeepSeek Harness Web, plus a read-only update check.",
   "type": "module",

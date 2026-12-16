@@ -184,13 +184,24 @@ function mutexHeld(name) {
 }
 
 function writeTrayConfig(config) {
+  // A tray-menu icon switch writes state.json (the user's choice); the loaded
+  // profile config is only rewritten when the Host applies its configuration,
+  // so it can still name the previous icon. Prefer the recorded choice here so
+  // a later tray restart does not silently revert the icon.
+  let iconKey = String(config.trayIcon ?? 'whale-girl');
+  try {
+    const recorded = readState()?.trayIcon ?? readState()?.settings?.trayIcon;
+    if (recorded && ['liangzu', 'whale-girl', 'deepseek'].includes(String(recorded))) {
+      iconKey = String(recorded);
+    }
+  } catch {}
   const payload = {
     node: process.execPath,
     pm2ctl: CTL,
     appName: String(config.appName ?? 'dsh-web'),
     port: Number(config.port ?? 3080),
     dataDir: DATA_DIR,
-    iconKey: String(config.trayIcon ?? 'whale-girl'),
+    iconKey,
     iconDir: ICON_DIR,
     pollMs: Number(config.pollIntervalMs ?? 5000),
   };

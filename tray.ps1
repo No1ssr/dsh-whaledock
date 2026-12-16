@@ -4,8 +4,13 @@
 # `node bin/pm2ctl.mjs <command>`: it never starts `dsh web` itself and never
 # kills a process by command line, so pm2 stays the single owner of DSH.
 #
-# Menu: open UI · logs · status · start / stop / restart · check update ·
-#       switch icon · exit tray
+# Menu: open UI · status · adopt stray dsh / restart / stop · logs ·
+#       check update · switch icon · exit tray
+#
+# There is deliberately no "start" item: the tray only exists to reach the
+# service, and starting DSH belongs to pm2 at sign-in, not to a menu entry that
+# would race an unmanaged listener on the port. "Adopt" is the only recovery
+# action and it hands the port back to pm2 instead of spawning a second DSH.
 
 #
 # The Host writes one JSON file and passes only its path, so no launcher
@@ -70,6 +75,93 @@ try {
     [void][Win32.WDock]::FreeConsole()
 } catch {}
 
+# Toast/banner attribution icon.
+#
+# WinForms turns a balloon into a shell toast and attributes it to the process
+# AUMID. When the process has no explicit AUMID, PowerShell's default one is
+# shared with every other PowerShell host, and the shell caches that identity's
+# picture the first time any of them shows a toast — so the icon in later
+# notifications is whatever that first process happened to use, no matter what
+# we assign to $tray.Icon. Registering an AUMID of our own and pointing its
+# IconUri at a PNG rendered from the selected .ico makes the attribution match
+# the icon the user picked.
+Add-Type -Name WDockShell -Namespace Win32 -MemberDefinition @'
+[DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+public static extern void SetCurrentProcessExplicitAppUserModelID(string AppID);
+'@
+
+$script:Aumid = 'WhaleDock.Tray'
+
+function Read-IcoImage([string]$icoPath) {
+    # WinForms' Icon(...,size) throws on several of the bundled .ico files, so
+    # pick the largest frame out of the container ourselves. PNG frames are
+    # returned as-is; BMP frames are wrapped in a one-image .ico in memory.
+    try {
+        $bytes = [IO.File]::ReadAllBytes($icoPath)
+        if ($bytes.Length -lt 22) { return $null }
+        $count = [BitConverter]::ToUInt16($bytes, 4)
+        $best = $null
+        for ($i = 0; $i -lt $count; $i++) {
+            $off = 6 + $i * 16
+            if ($off + 16 -gt $bytes.Length) { break }
+            $w = [int]$bytes[$off]
+            if ($w -eq 0) { $w = 256 }
+            $size = [BitConverter]::ToUInt32($bytes, $off + 8)
+            $dataOff = [BitConverter]::ToUInt32($bytes, $off + 12)
+            if ($size -le 0 -or ($dataOff + $size) -gt $bytes.Length) { continue }
+            if ($null -eq $best -or $w -gt $best.W) {
+                $best = [pscustomobject]@{
+                    W = $w
+                    Size = $size
+                    Off = $dataOff
+                    Png = ($bytes[$dataOff] -eq 0x89 -and $bytes[$dataOff + 1] -eq 0x50)
+                }
+            }
+        }
+        if (-not $best) { return $null }
+        $frame = New-Object byte[] ([int]$best.Size)
+        [Array]::Copy($bytes, [int]$best.Off, $frame, 0, [int]$best.Size)
+        if ($best.Png) {
+            return [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream(, $frame)))
+        }
+        $ms = New-Object System.IO.MemoryStream
+        $bw = New-Object System.IO.BinaryWriter($ms)
+        if ($best.W -ge 256) { $dim = 0 } else { $dim = $best.W }
+        $bw.Write([UInt16]0); $bw.Write([UInt16]1); $bw.Write([UInt16]1)
+        $bw.Write([byte]$dim); $bw.Write([byte]$dim)
+        $bw.Write([byte]0); $bw.Write([byte]0)
+        $bw.Write([UInt16]1); $bw.Write([UInt16]32)
+        $bw.Write([UInt32]$best.Size); $bw.Write([UInt32]22)
+        $bw.Write($frame)
+        $bw.Flush()
+        $ms.Position = 0
+        $icon = New-Object System.Drawing.Icon($ms)
+        return $icon.ToBitmap()
+    } catch {
+        return $null
+    }
+}
+
+function Write-ToastIconPng([string]$icoPath, [string]$pngPath, [int]$px = 96) {
+    $src = Read-IcoImage $icoPath
+    if (-not $src) { return $false }
+    try {
+        $bmp = New-Object System.Drawing.Bitmap($px, $px)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $g.DrawImage($src, 0, 0, $px, $px)
+        $g.Dispose()
+        $bmp.Save($pngPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        $bmp.Dispose()
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $src.Dispose()
+    }
+}
+
 # Single instance: the Host may spawn us again after a restart.
 $createdNew = $null
 $mutex = New-Object System.Threading.Mutex($true, 'Global\dsh-whaledock-tray', [ref]$createdNew)
@@ -133,6 +225,24 @@ $icons = @{
 }
 if (-not $icons.ContainsKey($IconKey)) { $IconKey = 'whale-girl' }
 
+# The menu writes the chosen icon to state.json; the Host's tray.config.json is
+# written from the loaded profile config and can lag behind that choice (it is
+# only rewritten when the Host applies its configuration). state.json is the
+# user's actual selection, so it wins when it names a known icon.
+try {
+    $stateIcon = ''
+    if (Test-Path $statePath) {
+        $stateJson = Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($stateJson.trayIcon) { $stateIcon = [string]$stateJson.trayIcon }
+    }
+    if ($stateIcon -and $icons.ContainsKey($stateIcon)) {
+        if ($stateIcon -ne $IconKey) {
+            Write-TrayLog "icon from state.json: $stateIcon (config had $IconKey)"
+        }
+        $IconKey = $stateIcon
+    }
+} catch {}
+
 function Resolve-Icon([string]$key) {
     if ($IconDir) {
         $candidate = Join-Path $IconDir $icons[$key]
@@ -142,6 +252,30 @@ function Resolve-Icon([string]$key) {
     }
     return [System.Drawing.SystemIcons]::Application
 }
+
+# Point our AUMID at a PNG rendered from the selected .ico so the toast header
+# shows the same picture as the tray, instead of a shell-cached image from some
+# other PowerShell process. A stable per-icon file name means switching icons
+# rewrites the same path, which the shell re-reads on the next toast.
+function Set-ToastIcon([string]$key) {
+    $png = Join-Path $DataDir ('toast-' + $key + '.png')
+    $ico = if ($IconDir) { Join-Path $IconDir $icons[$key] } else { '' }
+    $written = $false
+    if ($ico -and (Test-Path $ico)) { $written = Write-ToastIconPng $ico $png 96 }
+    try {
+        [Win32.WDockShell]::SetCurrentProcessExplicitAppUserModelID($script:Aumid)
+        $runKey = "HKCU:\Software\Classes\AppUserModelId\$($script:Aumid)"
+        New-Item -Path $runKey -Force | Out-Null
+        New-ItemProperty -Path $runKey -Name 'DisplayName' -Value 'WhaleDock' -PropertyType String -Force | Out-Null
+        if ($written) {
+            New-ItemProperty -Path $runKey -Name 'IconUri' -Value $png -PropertyType String -Force | Out-Null
+        }
+    } catch {
+        Write-TrayLog ('aumid registration failed: ' + $_.Exception.Message)
+    }
+}
+
+Set-ToastIcon $IconKey
 
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Icon = Resolve-Icon $IconKey
@@ -160,7 +294,6 @@ $miOpen = $menu.Items.Add('打开界面 / Open UI')
 $miStatus = $menu.Items.Add('状态未知')
 $miStatus.Enabled = $false
 $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) | Out-Null
-$miStart = $menu.Items.Add('启动 / Start')
 $miAdopt = $menu.Items.Add('接管端口上的 dsh / Adopt stray dsh')
 $miRestart = $menu.Items.Add('重启 / Restart')
 $miStop = $menu.Items.Add('停止 / Stop')
@@ -180,6 +313,7 @@ foreach ($key in @('liangzu', 'whale-girl', 'deepseek')) {
         param($sender, $eventArgs)
         $key = $sender.Tag
         $tray.Icon = Resolve-Icon $key
+        Set-ToastIcon $key
         Save-StateField 'trayIcon' $key
         Write-TrayLog "icon switched to $key"
     }.GetNewClosure())
@@ -188,10 +322,6 @@ $miIcon.DropDown = $iconMenu
 $tray.ContextMenuStrip = $menu
 
 $miOpen.add_Click({ Start-Process $url })
-$miStart.add_Click({
-    [void](Invoke-Ctl @('start'))
-    Write-TrayLog 'start requested'
-})
 $miAdopt.add_Click({
     $answer = [System.Windows.Forms.MessageBox]::Show(
         '端口上有 pm2 之外的 dsh 进程在运行。接管会结束它，改由 pm2 拉起受管实例，页面会短暂断开。' + "`r`n`r`nAn unmanaged dsh holds the port. Adopt ends it and lets pm2 serve. The page disconnects briefly.",
@@ -274,7 +404,6 @@ function Update-Tray {
     if (-not $status.installed) {
         $miStatus.Text = '未安装 pm2 / pm2 not installed'
         $tray.Text = "WhaleDock · pm2 missing"
-        $miStart.Enabled = $false
         $miAdopt.Visible = $false
         $miRestart.Enabled = $false
         $miStop.Enabled = $false
@@ -284,7 +413,6 @@ function Update-Tray {
     if (-not $status.daemonOnline) {
         $miStatus.Text = 'pm2 守护进程未运行 / daemon down'
         $tray.Text = "WhaleDock · daemon down"
-        $miStart.Enabled = $true
         $miAdopt.Visible = $false
         $miRestart.Enabled = $false
         $miStop.Enabled = $false
@@ -294,7 +422,6 @@ function Update-Tray {
     if (-not $status.app) {
         $miStatus.Text = "$AppName 未创建 / app missing"
         $tray.Text = "WhaleDock · no app"
-        $miStart.Enabled = $false
         $miAdopt.Visible = $false
         $miRestart.Enabled = $false
         $miStop.Enabled = $false
@@ -306,18 +433,16 @@ function Update-Tray {
     $memoryMb = if ($app.memory) { [math]::Round(($app.memory / 1MB)) } else { 0 }
     $miStatus.Text = '{0} · {1} · {2} MB · 重启 {3}' -f $app.name, $app.status, $memoryMb, $app.restarts
     $tray.Text = "WhaleDock · $AppName · $($app.status)"
-    $miStart.Enabled = -not $online
     $miRestart.Enabled = $online
     $miStop.Enabled = $online
 
-    # An unmanaged dsh on the port is the one case "start" cannot fix, so the
-    # menu swaps in the takeover item and says why in the status line.
+    # An unmanaged dsh on the port is invisible to pm2, so the menu swaps in
+    # the takeover item and says why in the status line.
     $strangers = @($status.strangers | Where-Object { $_ })
     $dshStrangers = @($strangers | Where-Object { $_.isDsh })
     $showAdopt = ($status.portHeldByStranger -eq $true) -and ($strangers.Count -gt 0) -and
                 ($dshStrangers.Count -eq $strangers.Count)
     $miAdopt.Visible = $showAdopt
-    $miStart.Enabled = (-not $online) -and (-not $strangers.Count)
     if ($strangers.Count) {
         $pids = ($strangers | ForEach-Object { $_.pid }) -join ','
         $miStatus.Text = if ($showAdopt) {

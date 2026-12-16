@@ -128,6 +128,21 @@ dsh plugin --profile web remove dsh-tray-launcher
 Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*dsh-tray-launcher*tray.ps1*' } | Stop-Process -Force
 ```
 
+## Credits
+
+WhaleDock was **inspired by [dsh-tray-launcher](https://github.com/fancr-code/dsh-tray-launcher)**
+by fancr-code (MIT). That project was the first to give DSH Web a resident
+notification-area icon, and it is where this plugin started. The three tray
+icons (`liangzu` / `whale-girl` / `deepseek`) are taken from it unchanged; its
+own asset provenance is recorded in [NOTICE.md](NOTICE.md). If all you want is a
+lightweight tray launcher, that project is a good fit on its own — WhaleDock
+builds on it by making pm2 the single process owner and reading state from pm2
+rather than guessing.
+
+It also deserves credit for surfacing the failure this plugin fixes: a launcher
+that bypasses pm2 with `node bin.js web` leaves a stray process behind, and
+**Adopt** exists to hand that port back to pm2.
+
 ## Uninstall
 
 Press **Stop tray**, remove the plugin from Plugins, then delete the task if it

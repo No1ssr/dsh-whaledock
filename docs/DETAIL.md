@@ -59,7 +59,17 @@
 托盘只从 `%DSH_HOME%\dsh-whaledock\tray.config.json` 读参数（Host 写入），所以任何启动方式都不需要拼带空格的路径。
 
 托盘的所有动作都是 `node bin/pm2ctl.mjs <cmd> --json`：
-`status`（每 `pollIntervalMs` 轮询）、`start`、`stop`、`restart`、`adopt`、`update`。
+`status`（每 `pollIntervalMs` 轮询）、`stop`、`restart`、`adopt`、`update`。
+
+菜单里没有「启动」：托盘存在的意义是够得着服务，而启动由 pm2 在登录时负责；一个菜单项既拉不起已被停掉的服务，还会和端口上的野进程抢。恢复只有「接管」一条路，它把端口交还 pm2，而不是再造一个 DSH。
+
+### 5. 通知图标
+
+Windows 会把 `ShowBalloonTip` 变成 shell toast，并按**进程的 AUMID**归属。进程没有显式 AUMID 时，PowerShell 用同一个默认身份，shell 会把这个身份的通知图片缓存成**第一个**用它发通知的进程所用的图——之后再改 `$tray.Icon` 也不会变。旧启动器正是这样把自己的图标留在了缓存里，于是鲸坞换了图标、通知里还是旧图。
+
+现在托盘声明自己的 AUMID（`WhaleDock.Tray`），并在 `HKCU\Software\Classes\AppUserModelId\WhaleDock.Tray` 的 `IconUri` 指向一张由所选 `.ico` 渲染出的 PNG（`%DSH_HOME%\dsh-whaledock\toast-<icon>.png`）。切换图标时会重渲染同名 PNG 并重写 `IconUri`，所以通知图标跟随用户在菜单/设置页里的选择。`state.json` 里的 `trayIcon` 是权威选择，优先于可能滞后的 `tray.config.json`。
+
+图标选择的三条路径现在一致：设置页保存 → `state.json` + `tray.config.json`；托盘菜单切换 → `state.json`；托盘启动时读 `state.json` 优先。`.ico` 解析不依赖 `Icon(...,size)`（自带的三个 ico 里有它处理不了的帧），而是按帧表挑最大帧，PNG 帧直接用、BMP 帧包成单图 ico 再读。
 关闭方式只有两种：菜单「退出托盘」，或设置页「关闭托盘」（结束计划任务实例 + 写入 `tray.stop` 标记）。标记带时间戳，只对写入时间晚于本实例启动时刻的实例生效，避免上一次的停止把下一次启动立刻杀掉。
 
 ## 边界与已知限制

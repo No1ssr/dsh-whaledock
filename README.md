@@ -97,6 +97,17 @@ dsh plugin --profile web remove dsh-tray-launcher
 Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*dsh-tray-launcher*tray.ps1*' } | Stop-Process -Force
 ```
 
+## 致谢
+
+鲸坞的**灵感来自 [dsh-tray-launcher](https://github.com/fancr-code/dsh-tray-launcher)**（作者 fancr-code，MIT）：
+它先做出了「给 DSH Web 配一个常驻通知区图标」这件事，也是本插件的出发点。三个托盘图标
+（`liangzu` / `whale-girl` / `deepseek`）原样取自该项目，其自身的素材来源记录在
+[NOTICE.md](NOTICE.md) 里。如果你只需要轻量的托盘启动器，那个项目本身就很合适；
+鲸坞是在它之上把「pm2 作为唯一进程管理者」和「状态只读 pm2」做成了核心。
+
+也感谢它把坑踩在了前面——本插件的「接管」功能，正是为了解决旧启动器绕过 pm2 直接
+`node bin.js web` 所留下的野进程。
+
 ## 卸载
 
 先点「关闭托盘」，再从 Plugins 移除本插件；若还留着计划任务，删掉它：

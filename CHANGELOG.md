@@ -4,6 +4,36 @@ All notable changes to WhaleDock are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-16
+
+### Changed
+
+- The Windows notification (toast/banner) icon now follows the icon the user
+  selected. The tray registers its own AUMID (`WhaleDock.Tray`) whose `IconUri`
+  points at a PNG rendered from the chosen `.ico`, instead of inheriting the
+  shared PowerShell identity whose notification picture the shell caches from
+  whichever process showed a toast first.
+- `state.json`'s `trayIcon` is the authoritative icon choice, ahead of
+  `tray.config.json`, so a tray restart no longer reverts an icon picked from
+  the tray menu.
+- Credits: the README, README.en and NOTICE now state that WhaleDock was
+  inspired by [dsh-tray-launcher](https://github.com/fancr-code/dsh-tray-launcher)
+  and thank its author.
+
+### Fixed
+
+- The tray context menu still offered 启动 / Start even after the settings page
+  dropped the equivalent control. The redundant entry is gone; the menu is now
+  open UI · status · adopt stray dsh · restart · stop · logs · check update ·
+  switch icon · exit.
+- Windows notifications showed a stale icon (`liangzu`, cached by the old
+  launcher) regardless of the selected icon, because every PowerShell process
+  shared one AUMID and the shell caches that identity's picture after the first
+  toast. An explicit per-plugin AUMID fixes it.
+- Several bundled `.ico` files made `Icon(path, size)` throw, so the tray could
+  fall back to the generic application icon. Icons are now read frame by frame
+  from the container instead.
+
 ## [0.1.0] - 2026-12-16
 
 First public release.
@@ -29,7 +59,9 @@ First public release.
     equivalent registry fallback when that package is absent.
 - Windows notification-area tray (`tray.ps1`) hosted by the scheduled task, so
   it survives DSH restarts and plugin reloads. Menu: open UI, status line,
-  start, restart, stop, adopt stray dsh, logs, check update, switch icon, exit.
+  restart, stop, adopt stray dsh, logs, check update, switch icon, exit. There
+  is no start item — the tray cannot start a service it is talking to, and
+  start/restore belongs to pm2 at sign-in.
 - Read-only update check against the npm registry (`dist-tags`, channel,
   current vs latest version, release links). Nothing is downloaded or installed.
 - zh/en locale dictionaries, self-drawn `icon.svg`, tray icons reused from

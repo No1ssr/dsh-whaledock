@@ -1,4 +1,14 @@
-# Third-party assets
+# Third-party assets and credits
+
+## Inspiration: `dsh-tray-launcher`
+
+WhaleDock's whole idea — a resident notification-area icon for DeepSeek Harness
+Web — comes from [dsh-tray-launcher](https://github.com/fancr-code/dsh-tray-launcher)
+by **fancr-code**, released under the MIT licence. Thanks to its author for
+building it and for leaving a clear record of how the tray, the icons and the
+logon behaviour were put together; this plugin would not have been attempted
+without that reference. WhaleDock is an independent project and is not
+affiliated with or endorsed by dsh-tray-launcher.
 
 ## Tray icons (`icons/*.ico`)
 
