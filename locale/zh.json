@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "鲸坞 WhaleDock",
+    "description": "托盘图标 + pm2 控制台：查看 DSH 的进程状态，一键启动、停止、重启，并管理 pm2 的开机自启；另带只读的版本更新检查，不下载也不安装。",
+    "detail": "docs/DETAIL.md"
+  }
+}

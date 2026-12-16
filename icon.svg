@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="WhaleDock">
+  <rect width="64" height="64" rx="14" fill="#0f2a44"/>
+  <path d="M8 44h48" stroke="#5fb3d4" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+  <path d="M8 51h48" stroke="#5fb3d4" stroke-width="2.4" stroke-linecap="round" opacity="0.3"/>
+  <path d="M18 20v10M46 20v10M18 30h28" stroke="#e8f4f8" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+  <path d="M32 30c8 0 13 5 13 11 0 4-3 7-7 7H26c-4 0-7-3-7-7 0-6 5-11 13-11Z" fill="#7fd1e6"/>
+  <path d="M45 38c4-3 7-3 9 0-3 1-5 3-5 6-2-2-3-4-4-6Z" fill="#7fd1e6"/>
+  <circle cx="26" cy="38" r="1.9" fill="#0f2a44"/>
+  <path d="M30 43c1.6 1.4 4.4 1.4 6 0" stroke="#0f2a44" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+</svg>

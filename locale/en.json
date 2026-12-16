@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WhaleDock",
+    "description": "A tray icon and pm2 console: watch the DSH process, start, stop and restart it, manage pm2 start-at-sign-in, and check for a newer release without installing anything.",
+    "detail": "docs/DETAIL.md"
+  }
+}

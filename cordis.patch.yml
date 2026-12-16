@@ -1,0 +1,18 @@
+# WhaleDock bundle patch.
+# One host row: the pm2 console routes, the tray lifecycle, and the read-only
+# update check. Defaults are deliberately the machine's current setup; change
+# them in Settings -> WhaleDock (saved through the config editor).
+- insert:
+    - id: whaledock
+      name: '@no1ssr/dsh-whaledock'
+      config:
+        appName: dsh-web
+        port: 3080
+        cwd: ''
+        dshBin: ''
+        channel: latest
+        registryBase: https://registry.npmjs.org
+        trayEnabled: true
+        trayIcon: whale-girl
+        pollIntervalMs: 5000
+        updateCheckOnLoad: true

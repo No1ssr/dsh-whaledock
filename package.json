@@ -1,0 +1,71 @@
+{
+  "name": "@no1ssr/dsh-whaledock",
+  "version": "0.1.0",
+  "private": false,
+  "description": "WhaleDock: system tray launcher and pm2 console for DeepSeek Harness Web, plus a read-only update check.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "bin/pm2ctl.mjs",
+    "bin/task.ps1",
+    "tray.ps1",
+    "icons",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "NOTICE.md",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.1",
+    "node": ">=22"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "pm2",
+    "system-tray",
+    "launcher",
+    "windows"
+  ],
+  "author": "No1ssr <No1ssr@users.noreply.github.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/No1ssr/dsh-whaledock.git"
+  },
+  "homepage": "https://github.com/No1ssr/dsh-whaledock#readme",
+  "bugs": {
+    "url": "https://github.com/No1ssr/dsh-whaledock/issues"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node --check bin/pm2ctl.mjs",
+    "test": "node --test",
+    "prepublishOnly": "npm run check && npm test"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
