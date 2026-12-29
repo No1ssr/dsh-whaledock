@@ -4,6 +4,47 @@ All notable changes to WhaleDock are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-28
+
+### Fixed
+
+- Every `/api/whaledock/*` route now explicitly declares `auth: 'required'` when
+  it is registered on `ctx.webServer`, and the plugin waits for both
+  `webServer` and `connection` before registering anything. DSH 0.3+ therefore
+  checks the browser session and the Host/Origin source policy inside the
+  WebServer/Connection route-admission gate before any WhaleDock handler runs.
+- The old in-handler guard only called `connection.requestRejection(req)` when
+  that method existed. DSH 0.3 removed the method, so the guard silently
+  passed every request to the handler and relied entirely on the route default.
+  The guard now requires the live Peer that an admitted `auth: 'required'`
+  route receives from DSH 0.3+, and fails closed with `503` and
+  `Cache-Control: no-store` when a host publishes neither `connection.admit`
+  nor `connection.requestRejection`, or when the check throws. The legacy
+  `requestRejection` path is still honoured. Same-origin and JSON
+  `content-type` checks for write requests remain as a second layer.
+- Added five admission tests (including an end-to-end handler call through the
+  registered route table): all 11 routes are exact and require auth, a request
+  with no admitted Peer never reaches business logic, missing admission
+  primitives fail closed, legacy rejections and exceptions stay closed, and an
+  admitted Peer still has to send same-origin JSON for writes.
+
+### Added
+
+- The **WhaleDock** settings-page header now shows the version of the loaded
+  plugin next to its title (for example `v0.2.2`). The Host reads it from its
+  own `package.json` and includes it as `whaleDockVersion` in
+  `GET /api/whaledock/status`, so a release bump cannot leave a stale copy in
+  the browser bundle. It is separate from the DSH "Running" version in the
+  update-check card; an older Host that omits the field shows no badge.
+- `screenshots.json` declares the two existing settings-page captures for
+  storefronts that read the repository's screenshot manifest.
+- `assets/icon-180.png` is a 180×180 raster rendering of the existing
+  `icon.svg` for storefront cards that require a GitHub-hosted PNG rather than
+  a vector.
+- Refreshed `docs/shots/settings-online.png` from a real DSH 0.3.0-rc.1
+  render (isolated profile, current plugin tarball) so the documentation and
+  store cards show the new `鲸坞 v0.2.2` header badge.
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed

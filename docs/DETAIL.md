@@ -6,6 +6,8 @@
 - 插件页：本 bundle 的详情页会显示同一份配置的入口说明。
 - 托盘：Windows 通知区，图标可在菜单里切换。
 
+设置页标题旁显示当前加载的鲸坞版本（如 `v0.2.2`）：Host 从自己的 `package.json` 读取 `version`，通过 `GET /api/whaledock/status` 的 `whaleDockVersion` 字段传给页面；前端不另存一份版本字符串。它与更新检查卡里「当前」的 DSH 版本是两回事；旧 Host 未提供该字段时不显示版本徽标。
+
 ## 页面分区
 
 ### 1. pm2 状态卡
@@ -87,6 +89,8 @@ Windows 会把 `ShowBalloonTip` 变成 shell toast，并按**进程的 AUMID**�
 
 ## 安全
 
-- 每条路由都经过 Host 闸门：无 cookie/非本机来源的请求在业务逻辑之前被拒；写请求还要求同源且 `content-type: application/json`。
+- 11 条 `/api/whaledock/*` 路由都用 `ctx.webServer.register` 的 `exact` 路由注册，并**显式声明 `auth: 'required'`**；插件同时等待 `webServer` 与 `connection` 服务就绪后才注册。DSH 0.3+ 的 WebServer 会先经 Connection 的 `webserver/authorize` 完成来源检查（Host/Origin/Sec-Fetch-Site）和 Cookie 凭据验证，再把已认证的 Peer 交给 handler。未登录、Host 不受信或跨站的请求到不了鲸坞的业务逻辑。
+- handler 内还有一层 fail-closed 的守卫：DSH 0.3+ 路径必须有 WebServer 传入的、未中止的 Peer，否则回 401；不会重复调用 `connection.admit`，也不把旧 API 不存在当作放行。只有宿主仍提供旧版 `connection.requestRejection(req)` 时才调用它并采用其拒绝码；两类准入原语都缺失（或检查抛错）时一律回 `503`（`Cache-Control: no-store`），不会静默放行。拒绝响应不回任何业务数据。
+- 宿主准入通过之后，写请求还要满足 `Origin`（如有）与 `Host` 同源、`content-type: application/json`；这两个额外检查只紧不松。
 - 所有外部命令使用固定 argv 调用，不拼 shell 字符串；`appName`、`port`、`registryBase`、`cwd` 在 Host 侧与 pm2ctl 侧各校验一次。
 - 不读取、不转发任何凭据。

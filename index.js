@@ -14,7 +14,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const name = 'whaledock';
-export const inject = ['webServer'];
+// Connection owns the browser trust fence and cookie verification that
+// WebServer's `auth: 'required'` routes delegate to. Wait for both services so
+// every route is registered into a host that can actually admit it.
+export const inject = ['webServer', 'connection'];
 
 /**
  * Defaults and coercion live here instead of a Config schema: the row's
@@ -58,6 +61,19 @@ const CTL = path.join(HERE, 'bin', 'pm2ctl.mjs');
 const TASK = path.join(HERE, 'bin', 'task.ps1');
 const TRAY = path.join(HERE, 'tray.ps1');
 const ICON_DIR = path.join(HERE, 'icons');
+
+// The settings page asks the Host what is actually loaded, rather than keeping
+// a second version string in client.js that a release bump could forget.
+function readPackageVersion() {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8'));
+    return typeof manifest.version === 'string' ? manifest.version.trim() : '';
+  } catch {
+    return '';
+  }
+}
+export const PLUGIN_VERSION = readPackageVersion();
+
 const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
 const DATA_DIR = path.join(DSH_HOME, 'dsh-whaledock');
 const STATE_PATH = path.join(DATA_DIR, 'state.json');
@@ -385,22 +401,63 @@ function readBody(req, limit = 64 * 1024) {
   });
 }
 
+const ADMISSION_UNAVAILABLE = 503;
+
+function refusalStatus(value) {
+  return Number.isInteger(value) && value >= 400 && value <= 599 ? value : 403;
+}
+
+/**
+ * Extra check inside a handler that WebServer has already admitted.
+ *
+ * DSH 0.3+ (this plugin's supported line) has no `requestRejection`: the host
+ * enforces the route's `auth: 'required'` before calling the handler and passes
+ * the admitted Peer as the third argument. No Peer means the handler was not
+ * reached through that gate, so refuse instead of treating the missing old API
+ * as permission.
+ *
+ * A host that still publishes `connection.requestRejection(req)` (DSH 0.2) is
+ * asked too. Neither primitive — or a primitive that throws — fails closed.
+ */
+export function routeRejection(connection, request, peer) {
+  if (!connection || (typeof connection !== 'object' && typeof connection !== 'function')) {
+    return ADMISSION_UNAVAILABLE;
+  }
+  if (typeof connection.admit === 'function') {
+    return peer && !peer.signal?.aborted ? undefined : 401;
+  }
+  if (typeof connection.requestRejection !== 'function') return ADMISSION_UNAVAILABLE;
+  try {
+    const rejection = connection.requestRejection(request);
+    if (rejection === undefined) return undefined;
+    return refusalStatus(rejection);
+  } catch {
+    return ADMISSION_UNAVAILABLE;
+  }
+}
+
+function refuse(res, status) {
+  res.writeHead(status, {
+    'content-type': 'text/plain; charset=utf-8',
+    'cache-control': 'no-store',
+  });
+  res.end(status === 401 ? 'unauthorized' : status === 503 ? 'authentication unavailable' : 'forbidden');
+}
+
 /**
  * The Host gate: an unadmitted browser (no cookie, wrong host) is rejected
  * before any business logic, and write requests must be same-origin JSON.
  */
 function guard(ctx, handler) {
-  return async (req, res) => {
+  return async (req, res, peer) => {
     let rejection;
     try {
-      rejection = ctx.get('connection')?.requestRejection?.(req);
+      rejection = routeRejection(ctx.get('connection'), req, peer);
     } catch {
-      rejection = 403;
+      rejection = ADMISSION_UNAVAILABLE;
     }
     if (rejection !== undefined) {
-      const status = Number.isInteger(rejection) && rejection >= 400 && rejection <= 599 ? rejection : 403;
-      res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end(status === 401 ? 'unauthorized' : 'forbidden');
+      refuse(res, refusalStatus(rejection));
       return;
     }
     const method = String(req.method || 'GET').toUpperCase();
@@ -467,6 +524,7 @@ export function apply(ctx, config) {
     const tray = trayStatus();
     return {
       ...live,
+      whaleDockVersion: PLUGIN_VERSION,
       platform: process.platform,
       supported: platformSupported,
       tray: {
@@ -614,7 +672,12 @@ export function apply(ctx, config) {
   ];
 
   for (const route of routes) {
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: route.path, handler: guard(ctx, route.handler) }));
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      path: route.path,
+      auth: 'required',
+      handler: guard(ctx, route.handler),
+    }));
   }
 
   // Tray lifecycle: owned by Task Scheduler, never by this process. Anything

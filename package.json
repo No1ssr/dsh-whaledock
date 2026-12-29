@@ -1,6 +1,6 @@
 {
   "name": "@no1ssr/dsh-whaledock",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": false,
   "description": "WhaleDock: system tray launcher and pm2 console for DeepSeek Harness Web, plus a read-only update check.",
   "type": "module",
@@ -19,6 +19,7 @@
     "bin/tray-launch.vbs",
     "tray.ps1",
     "icons",
+    "assets/icon-180.png",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
@@ -26,6 +27,7 @@
     "NOTICE.md",
     "README.md",
     "README.en.md",
+    "screenshots.json",
     "CHANGELOG.md",
     "LICENSE"
   ],

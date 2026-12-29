@@ -21,8 +21,8 @@ face and an icon.
     equivalent registry fallback when that package is not installed).
   Both states are read back from the system, never remembered locally.
 - **Tray** — a Windows notification-area icon hosted by the scheduled task,
-  so it outlives DSH and plugin reloads. Right-click: open UI, status, start,
-  restart, stop, adopt stray dsh, logs, check update, switch icon, exit.
+  so it outlives DSH and plugin reloads. Right-click: open UI, status, restart,
+  stop, adopt stray dsh, logs, check update, switch icon, exit.
 - **Update check** — reads npm `dist-tags`, compares with the running version,
   links to npm and the releases page. It never downloads or installs anything.
 
@@ -50,8 +50,9 @@ And a real capture of this machine: pm2 records `stopped` while an unmanaged dsh
 
 ## Install
 
-Requirements: Windows 10/11, Node.js ≥ 22, **pm2 ≥ 5**, and DSH already
-managed by pm2 as an application named `dsh-web`.
+Requirements: Windows 10/11, Node.js ≥ 22, DSH `^0.3.0-rc.1` (tested on
+0.3.0-rc.1), **pm2 ≥ 5**, and DSH already managed by pm2 as an application
+named `dsh-web`.
 
 ```powershell
 dsh plugin --profile web add @no1ssr/dsh-whaledock
@@ -101,6 +102,18 @@ Editable on the settings page, or directly in `whaledock.config` inside
 
 Runtime state lives in `%DSH_HOME%\dsh-whaledock\`: `state.json`,
 `tray.config.json`, `ecosystem.config.cjs`, `logs\`.
+
+## Route security
+
+Every `/api/whaledock/*` route is registered with an explicit
+`auth: 'required'`, so the DSH 0.3+ WebServer / Connection admission gate checks
+the Host/Origin source policy and the login credential before any WhaleDock
+business logic runs. The handler guard requires the Peer that WebServer
+admitted; when a host publishes neither `connection.admit` nor the legacy
+`connection.requestRejection`, or the check throws, it fails closed with `503`
+instead of letting the request through. Writes also need a same-origin `Origin`
+(when present) and `content-type: application/json`. See
+[docs/DETAIL.md](docs/DETAIL.md#安全) for the full model.
 
 ## Why the tray is a scheduled task
 
@@ -161,7 +174,7 @@ Unregister-ScheduledTask -TaskName 'WhaleDock Tray' -Confirm:$false
 
 ```powershell
 npm run check   # syntax of the three JS entry points
-npm test        # 22 tests, 15 of them render assertions over UI states
+npm test        # 30 tests: 19 UI render tests + 5 route-admission tests + 1 version-read test
 ```
 
 ```
@@ -172,8 +185,10 @@ bin/task.ps1       scheduled task + logon entry management
 bin/tray-launch.vbs  windowless tray launcher (wscript host, no console window)
 tray.ps1           WinForms notification icon
 icons/             tray icons (from dsh-tray-launcher, MIT)
+assets/            icon-180.png storefront card icon (rendered from icon.svg)
 locale/            zh/en strings
 docs/              detail doc and screenshots
+screenshots.json   storefront screenshot manifest
 ```
 
 ## License

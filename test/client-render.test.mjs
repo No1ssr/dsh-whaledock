@@ -84,6 +84,7 @@ function render(lang, stateValues) {
 }
 
 const base = {
+  whaleDockVersion: '0.2.2',
   installed: true,
   daemonOnline: true,
   appName: 'dsh-web',
@@ -124,9 +125,9 @@ const withBase = (patch) => ({ ...base, ...patch });
 // logText, phase, draft, settingsSaved.
 const cases = [
   ['online zh', 'zh', ['zh', base, '', '', '', false, '', null, null, draft, false],
-    ['鲸坞', 'dsh-web', '运行中', '重启次数', '有新版本', '计划任务', 'WhaleDock Tray', '连接与配置', '检查更新', '托盘图标随登录启动', 'pm2 应用随登录恢复']],
+    ['鲸坞', 'v0.2.2', 'dsh-web', '运行中', '重启次数', '有新版本', '计划任务', 'WhaleDock Tray', '连接与配置', '检查更新', '托盘图标随登录启动', 'pm2 应用随登录恢复']],
   ['online en', 'en', ['en', base, '', '', '', false, '', null, null, draft, false],
-    ['WhaleDock', 'dsh-web', 'Online', 'Restarts', 'Newer version available', 'Scheduled task', 'Connection and settings', 'Tray icon at sign-in', 'Restore pm2 apps at sign-in']],
+    ['WhaleDock', 'v0.2.2', 'dsh-web', 'Online', 'Restarts', 'Newer version available', 'Scheduled task', 'Connection and settings', 'Tray icon at sign-in', 'Restore pm2 apps at sign-in']],
   ['loading must not claim pm2 is missing', 'zh', ['zh', null, '', '', '', false, '', null, null, null, false],
     ['检测中…']],
   ['pm2 missing', 'zh', ['zh', withBase({ installed: false, daemonOnline: false, app: null, appMissing: true, installCommand: 'npm i -g pm2', searched: ['D:\\node\\node_global'] }), '', '', '', false, '', null, null, draft, false],
@@ -162,6 +163,28 @@ test('unknown state never shows the pm2-missing guidance', () => {
   const text = render('zh', ['zh', null, '', '', '', false, '', null, null, null, false]);
   assert.ok(!text.includes('没有找到 pm2'));
   assert.ok(!text.includes('npm i -g pm2'));
+});
+
+test('the page header shows WhaleDock version, separate from the DSH running version', () => {
+  const zhText = render('zh', ['zh', base, '', '', '', false, '', null, null, draft, false]);
+  const enText = render('en', ['en', base, '', '', '', false, '', null, null, draft, false]);
+  assert.match(zhText, /^鲸坞 \| v0\.2\.2 \| 刷新 \|/);
+  assert.match(enText, /^WhaleDock \| v0\.2\.2 \| Refresh \|/);
+  // The update card's DSH version is still a separate value from WhaleDock's.
+  assert.ok(zhText.includes('当前 | 0.3.0-rc.1'));
+  assert.ok(!zhText.includes('v0.3.0-rc.1'));
+});
+
+test('an older Host without whaleDockVersion shows no empty or invented badge', () => {
+  const { whaleDockVersion, ...withoutVersion } = base;
+  assert.equal(whaleDockVersion, '0.2.2');
+  for (const patch of [{ ...withoutVersion }, { ...base, whaleDockVersion: '' }, { ...base, whaleDockVersion: '   ' }, { ...base, whaleDockVersion: null }]) {
+    const text = render('zh', ['zh', patch, '', '', '', false, '', null, null, draft, false]);
+    assert.ok(text.startsWith('鲸坞 | 刷新 |'));
+    assert.ok(!text.includes('v0.2.2'));
+    assert.ok(!text.includes('vundefined'));
+    assert.ok(!text.includes('vnull'));
+  }
 });
 
 test('every rendered colour is a theme token', () => {

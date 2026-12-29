@@ -10,7 +10,7 @@ DSH 的 **托盘 + pm2 控制台**。它把「托盘常驻启动器」和「pm2 
 - **重启 / 停止**：走 `pm2 restart` / `pm2 stop`。停止后 pm2 不会自动拉起，这是有意的——要恢复请用托盘。
 - **接管**：当 pm2 显示 `stopped`、但端口上有一个不受 pm2 管辖的 dsh 在跑（旧启动器遗留的野进程），一键结束它并把端口交还 pm2。非 dsh 进程只会被提示，不会被杀。
 - **开机自启**：两个独立开关 —— 托盘图标随登录启动（计划任务 `WhaleDock Tray`），以及 pm2 应用随登录恢复（沿用已有的 `pm2-windows-startup` 注册表项，开启时先 `pm2 save`）。
-- **托盘**：Windows 通知区图标，由计划任务承载（不在 DSH 进程树下，DSH 停了它还在），右键菜单可直接开关 DSH、打开界面、打开日志、检查更新、切换图标。
+- **托盘**：Windows 通知区图标，由计划任务承载（不在 DSH 进程树下，DSH 停了它还在），右键菜单可直接打开界面、重启/停止、接管失控的 dsh、查看日志、检查更新、切换图标。
 - **更新检查**：读取 npm `dist-tags` 与运行版本比对，只报告，不下载、不安装、不改 profile。
 
 ## 它不做什么
@@ -33,7 +33,7 @@ DSH 的 **托盘 + pm2 控制台**。它把「托盘常驻启动器」和「pm2 
 
 ## 快速开始
 
-前置：Windows 10/11、Node.js ≥ 22、**pm2 ≥ 5**（`npm i -g pm2`）、已用 pm2 托管 `dsh-web`。
+前置：Windows 10/11、Node.js ≥ 22、DSH `^0.3.0-rc.1`（已在 0.3.0-rc.1 实测）、**pm2 ≥ 5**（`npm i -g pm2`）、已用 pm2 托管 `dsh-web`。
 
 ```powershell
 dsh plugin --profile web add @no1ssr/dsh-whaledock
@@ -82,6 +82,10 @@ pm2 save
 
 状态数据在 `%DSH_HOME%\dsh-whaledock\`：`state.json`、`tray.config.json`、`ecosystem.config.cjs`、`logs\`。
 
+## 路由安全
+
+所有 `/api/whaledock/*` 路由都以 `auth: 'required'` 显式注册，由 DSH 0.3+ 的 WebServer / Connection 宿主准入在进入业务逻辑之前完成 Host/Origin 来源检查与登录凭据验证。插件内的守卫要求 WebServer 已准入的 Peer；宿主既没有 `connection.admit` 也没有旧版 `connection.requestRejection`，或者检查抛错时，一律 fail-closed 返回 `503`，不会静默放行。写请求还要求同源 `Origin`（如有）与 `content-type: application/json`。细节见 [docs/DETAIL.md](docs/DETAIL.md#安全)。
+
 ## 为什么托盘用计划任务而不是子进程
 
 凡是 Harness 拉起的进程都会随 Harness 一起结束。托盘要是它的子进程，「停止 DSH」就会顺手把那个负责重新启动 DSH 的图标也带走。计划任务由 Task Scheduler 服务持有，DSH 重启、插件重载都不影响它；同一套机制也正好承载开机自启。
@@ -122,7 +126,7 @@ Unregister-ScheduledTask -TaskName 'WhaleDock Tray' -Confirm:$false
 
 ```powershell
 npm run check   # 三个 JS 入口语法检查
-npm test        # 22 项单测（含 15 个界面状态渲染断言）
+npm test        # 30 项单测（含 19 个界面渲染断言、5 个路由准入断言与 1 个版本读取断言）
 ```
 
 目录结构：
@@ -135,8 +139,10 @@ bin/task.ps1       计划任务与登录项管理
 bin/tray-launch.vbs 无窗口启动托盘（wscript 宿主，避免跟随的 cmd 窗口）
 tray.ps1           WinForms 通知区图标
 icons/             托盘图标（沿用 dsh-tray-launcher，MIT）
+assets/            icon-180.png 商店卡片图标（由 icon.svg 渲染）
 locale/            中英文文案
 docs/              详细说明与截图
+screenshots.json   市场详情页截图清单
 ```
 
 ## 许可

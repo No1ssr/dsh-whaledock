@@ -10,6 +10,7 @@ window.__ModuleLoader__.load({
       zh: {
         section: '鲸坞',
         subtitle: 'pm2 托盘控制台：观察、重启、停止，不改动 pm2 里已有的应用定义。',
+        versionTitle: '鲸坞版本',
         refresh: '刷新',
         checking: '检测中…',
         pm2Missing: '没有找到 pm2',
@@ -101,6 +102,7 @@ window.__ModuleLoader__.load({
       en: {
         section: 'WhaleDock',
         subtitle: 'A pm2 console for the tray: watch, restart, stop. Existing pm2 apps are never redefined.',
+        versionTitle: 'WhaleDock version',
         refresh: 'Refresh',
         checking: 'Checking…',
         pm2Missing: 'pm2 not found',
@@ -199,6 +201,17 @@ window.__ModuleLoader__.load({
       head: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
       // Matches the host settings page title (18px / 500).
       title: { fontSize: 18, lineHeight: '28px', fontWeight: 500, color: 'var(--dsw-alias-label-primary)' },
+      titleRow: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },
+      version: {
+        fontSize: 11.5,
+        lineHeight: '18px',
+        padding: '0 7px',
+        borderRadius: 999,
+        border: '1px solid var(--dsw-alias-border-l2)',
+        color: 'var(--dsw-alias-label-secondary)',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        whiteSpace: 'nowrap',
+      },
       subtitle: { fontSize: 12.5, color: 'var(--dsw-alias-label-secondary)', marginTop: 4, lineHeight: 1.5 },
       card: {
         // Same card chrome as the host's own settings sections.
@@ -573,10 +586,22 @@ window.__ModuleLoader__.load({
           [],
         );
 
+        // This is WhaleDock's own version, read by the Host from its package
+        // manifest. It is separate from the "Running" DSH version in the update
+        // card. An older Host that does not send the field simply shows no badge.
+        const pluginVersion = typeof pm2.whaleDockVersion === 'string' ? pm2.whaleDockVersion.trim() : '';
+        const versionBadge = pluginVersion
+          ? h('span', {
+              style: S.version,
+              title: `${t('versionTitle')} ${pluginVersion}`,
+              'aria-label': `${t('versionTitle')} ${pluginVersion}`,
+            }, `v${pluginVersion}`)
+          : null;
+
         const header = h(
           'div',
           null,
-          h('div', { style: S.head }, h('div', { style: S.title }, t('section')), h(Btn, { onClick: () => load(false), disabled: busy === 'refresh' }, busy === 'refresh' ? t('checking') : t('refresh'))),
+          h('div', { style: S.head }, h('div', { style: S.titleRow }, h('div', { style: S.title }, t('section')), versionBadge), h(Btn, { onClick: () => load(false), disabled: busy === 'refresh' }, busy === 'refresh' ? t('checking') : t('refresh'))),
           h('div', { style: S.subtitle }, t('subtitle')),
         );
 
