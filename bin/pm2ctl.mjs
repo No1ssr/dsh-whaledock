@@ -380,49 +380,61 @@ function adopt() {
   if (!snap.installed) return { ...snap, error: 'pm2 is not installed' };
   if (!snap.app) return { ...snap, ok: false, error: `pm2 has no application named ${appName}` };
 
-  const owners = portOwnerDetails().map((owner) => ({
-    ...owner,
-    isPm2Child: Boolean(snap.app.pid && owner.pid === snap.app.pid),
-  }));
-  const strangers = owners.filter((owner) => !owner.isPm2Child);
-
-  const refused = strangers.filter((owner) => !owner.isDsh);
-  if (refused.length) {
+  // Never end a listener that is clearly not a dsh server. Checked once up
+  // front; the kill loop below only ever targets dsh listeners.
+  const foreign = portOwnerDetails().filter((owner) => !owner.isDsh);
+  if (foreign.length) {
     return {
       ...snap,
       ok: false,
-      error: `port ${port} is held by a process that is not a dsh server: ${refused
+      error: `port ${port} is held by a process that is not a dsh server: ${foreign
         .map((o) => `pid ${o.pid}`)
         .join(', ')}`,
-      strangers,
     };
   }
 
-  // A stopped/errored record would make `start` fail or no-op, and we must
-  // never end the stray without a successor ready to bind the port.
-  if (snap.app.status !== 'online') runPm2(['reset', appName]);
+  // Quiesce pm2 FIRST. The old order killed the stray and then waited for the
+  // port to free while pm2's autorestart kept spawning a fresh child every few
+  // seconds; that child re-bound the port, the wait never ended, and adopt
+  // looked like it did nothing. Stopping the app up front removes the race.
+  runPm2(['stop', appName]);
 
+  // End every dsh listener (the untracked orphan, plus any lingering child)
+  // until nothing is bound to the port. SIGKILL is unconditional on Windows,
+  // so a dsh that ignores a graceful shutdown cannot survive here.
   const killed = [];
-  const failed = [];
-  for (const owner of strangers) {
-    try {
-      process.kill(owner.pid, 'SIGTERM');
-      killed.push(owner.pid);
-    } catch (error) {
-      failed.push({ pid: owner.pid, error: String(error?.message ?? error) });
+  const killDeadline = Date.now() + 20_000;
+  while (Date.now() < killDeadline) {
+    const listeners = portOwnerDetails();
+    if (listeners.length === 0) break;
+    for (const owner of listeners) {
+      if (!owner.isDsh) continue;
+      try {
+        process.kill(owner.pid, 'SIGKILL');
+        killed.push(owner.pid);
+      } catch {
+        // already gone; the loop re-snapshots and will see the port free
+      }
     }
-  }
-  if (failed.length) {
-    return { ...snap, ok: false, error: `could not end pid ${failed.map((f) => f.pid).join(', ')}`, adopted: killed };
+    sleepSync(250);
   }
 
-  // Wait for the port to free up, then for the managed app to serve again: the
-  // caller is usually the page that is about to be disconnected, so it needs
-  // the truth rather than a guess.
-  const freedDeadline = Date.now() + 25_000;
-  while (Date.now() < freedDeadline && portOwnerDetails().length > 0) sleepSync(200);
+  const remaining = portOwnerDetails();
+  if (remaining.length) {
+    // Could not free the port. Put the app back the way we found it so the
+    // user is not left worse off, and report the actual blocker.
+    if (snap.app.status === 'online') runPm2(['start', appName], 60_000);
+    return {
+      ...status(),
+      ok: false,
+      error: `port ${port} is still held by pid ${remaining.map((o) => o.pid).join(', ')}`,
+      adopted: killed,
+    };
+  }
 
-  const restart = runPm2(['start', appName], 60_000);
+  // Start the managed instance fresh and wait until it truly serves.
+  runPm2(['reset', appName]);
+  const start = runPm2(['start', appName], 60_000);
   let serving = false;
   const servingDeadline = Date.now() + 90_000;
   while (Date.now() < servingDeadline) {
@@ -435,10 +447,10 @@ function adopt() {
 
   return {
     ...status(),
-    ok: restart.ok && serving,
+    ok: start.ok && serving,
     serving,
     adopted: killed,
-    error: restart.ok && serving ? undefined : restart.error ?? (serving ? undefined : 'pm2 started the app but nothing is listening yet'),
+    error: start.ok && serving ? undefined : start.error ?? (serving ? undefined : 'pm2 started the app but nothing is listening yet'),
   };
 }
 
@@ -593,8 +605,20 @@ async function run() {
     }
     case 'start':
     case 'stop':
-    case 'restart':
       return act(command);
+    case 'restart': {
+      // A plain `pm2 restart` only reaps the pid pm2 tracks. If an unmanaged
+      // dsh holds the port, restart just throws the app back into an
+      // EADDRINUSE crash loop. Route that case through the race-free adopt so
+      // "restart" can never manufacture the very loop it is meant to fix.
+      const snap = status();
+      const listeners = portOwnerDetails();
+      const strangers = snap.app
+        ? listeners.filter((owner) => !(snap.app.pid && owner.pid === snap.app.pid))
+        : listeners;
+      if (strangers.length && strangers.every((owner) => owner.isDsh)) return adopt();
+      return act('restart');
+    }
     case 'adopt':
       return adopt();
     case 'save':

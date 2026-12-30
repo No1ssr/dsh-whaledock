@@ -495,7 +495,13 @@ window.__ModuleLoader__.load({
                   // pid to change (restart) or for the app to be seen down
                   // first (start), and only then reload.
                   const replaced = phase.pidAtStart === undefined || app.pid !== phase.pidAtStart;
-                  if (phase === 'start' || replaced) window.location.reload();
+                  // An adopt is only done when no unmanaged listener still
+                  // holds the port. Reloading on `online` alone would bounce
+                  // straight back into the crash loop the moment pm2 reports a
+                  // transient child — which made the old adopt look like a
+                  // no-op while the tray kept flapping.
+                  const adoptedClean = phase.kind !== 'adopt' || next.portHeldByStranger !== true;
+                  if ((phase === 'start' || replaced) && adoptedClean) window.location.reload();
                 }
               }
             } catch (failure) {

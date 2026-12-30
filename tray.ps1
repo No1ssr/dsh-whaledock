@@ -1,4 +1,4 @@
-﻿# WhaleDock tray icon.
+# WhaleDock tray icon.
 #
 # Started detached by the Host plugin. It only ever calls
 # `node bin/pm2ctl.mjs <command>`: it never starts `dsh web` itself and never
@@ -329,7 +329,10 @@ $miAdopt.add_Click({
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning)
     if ($answer -eq [System.Windows.Forms.DialogResult]::Yes) {
-        [void](Invoke-Ctl @('adopt') 40000)
+        # adopt now quiesces pm2, kills the stray, resets and starts the managed
+        # app; that can take up to ~2 minutes. The old 40s cap cut pm2ctl off
+        # mid-flight so the takeover silently never finished.
+        [void](Invoke-Ctl @('adopt') 180000)
         Write-TrayLog 'adopt requested'
     }
 })
