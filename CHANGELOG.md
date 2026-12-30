@@ -4,6 +4,24 @@ All notable changes to WhaleDock are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-30
+
+### Fixed
+
+- `adopt` no longer races pm2's autorestart. It now stops the pm2 app first,
+  then ends every dsh listener on the port until the port is actually free,
+  and only then resets and starts the managed instance and waits until it
+  serves. Previously it killed the stray and waited for the port while pm2
+  kept spawning a fresh child every few seconds, so the port never freed, the
+  takeover timed out, and pm2 looped start/stop with an EADDRINUSE crash loop
+  while the tray ballooned on every flip.
+- `restart` now routes through `adopt` when an unmanaged dsh holds the port,
+  so a plain restart can never manufacture that EADDRINUSE crash loop.
+- The tray's adopt action gets a 180s budget (was 40s), which is shorter than
+  adopt's worst case (~175s) and used to cut pm2ctl off mid-flight.
+- The settings page reloads after adopt only once no stranger still holds the
+  port; it used to reload on any transient `online`, hiding the real failure.
+
 ## [0.2.2] - 2026-12-28
 
 ### Fixed
